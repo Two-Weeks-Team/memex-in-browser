@@ -4,6 +4,7 @@
 import initReadingRules, { capture_allowed, normalize_url } from "./generated/reading_rules.js";
 import { panelKey } from "./lib/panel_pick.js";
 import { createProfileStore } from "./lib/profile.js";
+import { createBrowserActions } from "./lib/browser_actions.js";
 
 const HOST = "dev.memexinbrowser.relay";
 const PROTOCOL = 1;
@@ -26,6 +27,51 @@ function loadReadingRules() {
     throw error;
   });
   return readingRulesReady;
+}
+async function allowedBrowserSource(url, quote) {
+  await loadReadingRules();
+  if (!capture_allowed(url, "", quote || "")) return false;
+  const { hidden_sites: hidden = [] } = await chrome.storage.local.get(["hidden_sites"]);
+  return !hidden.includes(new URL(url).origin);
+}
+
+const browserActions = createBrowserActions({
+  panel: chrome.runtime.getURL("sidepanel/sidepanel.html"),
+  allowed: allowedBrowserSource,
+  async perform(action, { windowId, tabId }) {
+    if (action.kind === "open") {
+      await chrome.tabs.create({ url: action.url, windowId });
+      return true;
+    }
+    // The extension has no tabs permission. Ask only the bound tab's top frame for its URL.
+    const source = await chrome.tabs.sendMessage(tabId, { type: "browser_action_source" }, { frameId: 0 }).catch(() => null);
+    const allowed = typeof source?.url === "string" && await allowedBrowserSource(source.url, action.quote);
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (!tab) return "source_closed";
+    if (tab.incognito) return "unavailable";
+    if (tab.windowId !== windowId) return "source_window_changed";
+    if (typeof source?.url !== "string") return "receiver_unavailable";
+    if (normalize_url(source.url) !== normalize_url(action.url)) return "source_changed";
+    if (!allowed) return "excluded";
+    try {
+      const response = await chrome.tabs.sendMessage(tab.id, {
+        type: "approved_page_action", kind: action.kind, url: source.url, quote: action.quote,
+      }, { frameId: 0 });
+      return response?.ok === true ? true : response?.reason || "receiver_unavailable";
+    } catch (_) {
+      return "receiver_unavailable";
+    }
+  },
+});
+let browserActionLog = Promise.resolve();
+
+function logBrowserAction(kind, result) {
+  browserActionLog = browserActionLog.then(async () => {
+    const { harness_browser_log: log = [] } = await chrome.storage.local.get(["harness_browser_log"]);
+    await chrome.storage.local.set({
+      harness_browser_log: [...log.slice(-99), { at: new Date().toISOString(), kind, ok: result.ok }],
+    });
+  }).catch(() => {});
 }
 const pending = new Map(); // req_id -> sendResponse
 const feedQueue = [];
@@ -276,6 +322,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg !== "object") return false;
   const tabId = sender.tab && sender.tab.id;
   switch (msg.type) {
+    case "browser_action_preview":
+    case "browser_action_confirm": {
+      if (sender.url !== chrome.runtime.getURL("sidepanel/sidepanel.html")) return false;
+      const operation = msg.type === "browser_action_preview"
+        ? (Number.isInteger(msg.window_id) && msg.window_id >= 0
+          && (msg.action?.kind === "open" || (Number.isInteger(msg.tab_id) && msg.tab_id >= 0))
+          ? browserActions.prepare(msg.action, sender.url, { windowId: msg.window_id, tabId: msg.tab_id })
+          : Promise.resolve({ ok: false, reason: "unavailable" }))
+        : browserActions.confirm(msg, sender.url);
+      operation.then(result => {
+        if (msg.type === "browser_action_confirm") logBrowserAction(result.kind || "unknown", result);
+        sendResponse(result);
+      }, () => sendResponse({ ok: false, reason: "unavailable" }));
+      return true;
+    }
     case "tab": {
       if (tabId == null) return false;
       const m = { type: "tab", tab_id: tabId, url: String(msg.url || ""), visible: !!msg.visible };

@@ -38,15 +38,20 @@ enum MemoryKeychain {
         guard !FileManager.default.fileExists(atPath: database.path) else {
             throw KeyError.keyMissingForExistingStore
         }
-        var key = Data(count: 32)
-        let random = key.withUnsafeMutableBytes { buffer in
-            SecRandomCopyBytes(kSecRandomDefault, buffer.count, buffer.baseAddress!)
-        }
-        guard random == errSecSuccess else { throw KeyError.security(random) }
+        let key = try randomKey()
         var item = identity
         item[kSecValueData as String] = key
         let status = SecItemAdd(item as CFDictionary, nil)
         if status == errSecDuplicateItem, let existing = try read(identity) { return existing }
+        guard status == errSecSuccess else { throw KeyError.security(status) }
+        return key
+    }
+
+    static func randomKey() throws -> Data {
+        var key = Data(count: 32)
+        let status = key.withUnsafeMutableBytes { buffer in
+            SecRandomCopyBytes(kSecRandomDefault, buffer.count, buffer.baseAddress!)
+        }
         guard status == errSecSuccess else { throw KeyError.security(status) }
         return key
     }

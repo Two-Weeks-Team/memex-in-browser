@@ -21,7 +21,8 @@
     .muted { color: var(--muted); }
     .ok { color: var(--ok); } .bad { color: var(--bad); }
     label { display: block; margin-bottom: 4px; }
-    input[type=text] { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+    input[type=text], input[type=url] { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+    #browser-action-preview-text { overflow-wrap: anywhere; white-space: pre-wrap; }
     button { font: inherit; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
     button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
     .row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
@@ -54,6 +55,31 @@
     </form>
     <output id="memory-search-result" aria-live="polite"></output>
     <ul id="memory-results"></ul>
+  </section>
+
+  <section>
+    <h2>브라우저 동작</h2>
+    <form id="browser-action">
+      <label for="browser-action-kind">동작</label>
+      <select id="browser-action-kind">
+        <option value="open">새 탭으로 열기</option>
+        <option value="scroll">인용문으로 이동</option>
+        <option value="highlight">인용문 강조</option>
+      </select>
+      <label for="browser-action-url">원문 주소</label>
+      <input id="browser-action-url" type="url" required maxlength="4096" autocomplete="off">
+      <div id="browser-action-quote-field" hidden>
+        <label for="browser-action-quote">원문 인용문</label>
+        <input id="browser-action-quote" type="text" maxlength="300" autocomplete="off">
+      </div>
+      <button type="submit">미리 보기</button>
+    </form>
+    <div id="browser-action-preview" hidden>
+      <p id="browser-action-preview-text"></p>
+      <button id="browser-action-approve" type="button">실행 승인</button>
+      <button id="browser-action-cancel" type="button">취소</button>
+    </div>
+    <output id="browser-action-result" aria-live="polite"></output>
   </section>
 
   <section id="dashboard">
@@ -115,5 +141,6 @@
 
   <script type="module" src="sidepanel.js"></script>
   <script type="module" src="dashboard.js"></script>
+  <script type="module" src="browser_action.js"></script>
 </body>
 </html>

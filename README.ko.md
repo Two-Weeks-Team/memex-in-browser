@@ -4,7 +4,7 @@
 
 Chrome에서 읽은 것을 Mac에 저장하는 개인 메모리입니다. 페이지 구석의 작은 고양이가 그 기록이 지금 필요할 때 알려 줍니다. 후속 단계에서는 사람과 AI가 선택한 기록을 [하나의 공동 기억](docs/VISION.md#one-memory-for-the-memex-family)에 저장합니다.
 
-> **상태: 사전 알파.** [M1 소울](https://github.com/Two-Weeks-Team/memex-in-browser/releases/tag/v0.1.0) 이후 M2a에서 개인 기억 저장·검색을, M2b에서 읽기 대시보드를 출시했습니다. [M1 수용 검증 기록](docs/M1_ACCEPTANCE.md)을 확인할 수 있습니다. M2c는 소스 설치와 제거 스크립트를 제공하는 첫 릴리스입니다.
+> **상태: 사전 알파.** M3(0.5.0)는 선택한 기록의 MCP 조회, 확인을 거치는 Chrome 동작과 로컬 검증 실행을 추가합니다. [M3 수용 검증 기록](docs/M3_ACCEPTANCE.md)을 확인할 수 있습니다.
 
 ## 기능
 
@@ -19,7 +19,7 @@ Chrome에서 읽은 것을 Mac에 저장하는 개인 메모리입니다. 페이
 
 - **Chrome 확장**이 고양이를 그리고 페이지를 수집합니다.
 - **Mac 앱**은 Swift MLX에서 검색용 [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2)와 위키용 [Qwen3](https://huggingface.co/Qwen/Qwen3-0.6B)를 실행합니다. Rust 코어가 데이터베이스를 관리합니다. Chrome은 같은 Rust URL·수집 규칙을 WebAssembly로 실행합니다. 저장한 페이지, FTS5 낱말 색인, 벡터는 SQLCipher 데이터베이스 한 곳에 보관합니다. 코어는 메모리에서 벡터를 검색하고 Unix 소켓으로 연결을 받습니다.
-- 개인 기억은 Mac에서 처리합니다. 후속 단계에서 MCP를 통한 선택적 AI 접근과 기록 공유가 추가됩니다. 외부 AI나 다른 구성원에게 기록을 보낼 때는 직접 승인합니다.
+- 개인 기억은 Mac에서 처리합니다. MCP 연결은 선택한 기록과 도구에만 접근합니다. 외부 AI로 보내기 전에 전송 내용과 대상을 확인합니다.
 
 필요한 것: 메모리 16 GB 이상의 Apple Silicon Mac, Google Chrome.
 
@@ -35,6 +35,8 @@ Chrome에서 읽은 것을 Mac에 저장하는 개인 메모리입니다. 페이
 
 Memex를 사용할 macOS 계정에서 실행합니다. 기존 Memex를 업데이트한다면 Mac 메뉴 막대에서 **종료**를 먼저 누릅니다.
 
+업그레이드 전 메뉴 막대의 **종료**를 선택하세요. 설치된 앱, 데이터 폴더, 네이티브 메시징 호스트 등록 및 Chrome에 등록된 확장 폴더의 비공개 복구 사본을 만들고 확인하세요. 기존 키체인 항목은 그대로 유지하세요. 데이터베이스는 이전 형식으로 자동 변환되지 않으므로 이전 앱으로 되돌릴 때는 업그레이드 전 데이터 사본이 필요합니다.
+
 ```sh
 xcodebuild -downloadComponent MetalToolchain
 xcrun metal --version
@@ -42,7 +44,7 @@ rustup toolchain install 1.100.0 --profile minimal --target wasm32-unknown-unkno
 export RUSTUP_TOOLCHAIN=1.100.0
 export PATH="$HOME/.cargo/bin:$PATH"
 cargo install --locked wasm-bindgen-cli --version 0.2.130
-git clone --branch v0.4.0 https://github.com/Two-Weeks-Team/memex-in-browser.git
+git clone --branch v0.5.0 https://github.com/Two-Weeks-Team/memex-in-browser.git
 cd memex-in-browser
 scripts/install.sh
 ```
@@ -53,7 +55,7 @@ scripts/install.sh
 2. 기억할 페이지에서 Chrome 도구 모음의 Memex를 누릅니다. 사이드 패널에 연결 상태가 표시되면 **이 페이지 저장**을 누릅니다.
 3. **기억 검색**에 낱말을 입력하고 결과의 제목을 누르면 원본이 열립니다. 색인이 끝난 뒤에는 의미나 이미지 설명으로도 찾을 수 있습니다.
 
-사용할 Chrome 프로필마다 확장을 로드합니다. 확장 폴더를 옮겼다면 새 위치에서 다시 로드합니다. 고정된 키로 같은 확장 ID를 유지합니다.
+저장할 페이지는 사이드 패널에서 직접 선택합니다. 사용할 Chrome 프로필마다 확장을 로드합니다. 확장 폴더를 옮겼다면 새 위치에서 다시 로드합니다. 고정된 키로 같은 확장 ID를 유지합니다.
 
 ## 데이터와 네트워크
 

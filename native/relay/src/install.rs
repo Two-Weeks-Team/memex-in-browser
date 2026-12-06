@@ -243,6 +243,45 @@ fn fixed_origin() -> String {
     format!("chrome-extension://{id}/")
 }
 
+fn launch_command(
+    home: &Path,
+    app: &Path,
+    manifests: &BTreeSet<PathBuf>,
+) -> io::Result<Vec<String>> {
+    let isolated = home.parent().is_some_and(|root| {
+        fs::symlink_metadata(root.join(".memex-validation")).is_ok_and(|marker| marker.is_file())
+            && app.starts_with(root)
+            && !manifests.is_empty()
+            && manifests.iter().all(|path| path.starts_with(root))
+    });
+    if isolated {
+        let executable = app.join("Contents/MacOS/MemexInBrowserApp");
+        return Ok(vec![
+            executable
+                .to_str()
+                .ok_or_else(|| io::Error::other("use a UTF-8 app path"))?
+                .into(),
+            "--qa-background".into(),
+        ]);
+    }
+    let default = env::var_os("HOME").map(PathBuf::from).and_then(|base| {
+        fs::canonicalize(base.join("Library/Application Support/MemexInBrowser")).ok()
+    });
+    let mut launch = vec!["/usr/bin/open".into(), "-g".into()];
+    if default.as_deref() != Some(home) {
+        launch.push("-n".into());
+    }
+    launch.extend([
+        "-a".into(),
+        app.to_str()
+            .ok_or_else(|| io::Error::other("use a UTF-8 app path"))?
+            .into(),
+        "--env".into(),
+        format!("MIB_HOME={}", home.display()),
+    ]);
+    Ok(launch)
+}
+
 pub(crate) fn settings(
     home: &Path,
     requested: &[PathBuf],
@@ -411,22 +450,8 @@ pub(crate) fn settings(
                     after: Some(manifest.clone()),
                 });
             }
-            let home_env = format!("MIB_HOME={}", home.display());
-            let launch = [
-                "/usr/bin/open",
-                "-g",
-                "-n",
-                "-a",
-                app.to_str()
-                    .ok_or_else(|| io::Error::other("use a UTF-8 app path"))?,
-                "--env",
-                &home_env,
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
             let config = Config {
-                launch,
+                launch: launch_command(&home, &app, &owned)?,
                 manifests: owned.iter().cloned().collect(),
             };
             (Some(body), Some(json_text(&config)?))

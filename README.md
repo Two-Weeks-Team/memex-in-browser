@@ -4,7 +4,7 @@
 
 A personal memory of what you read in Chrome, stored on your Mac. A small cat in the corner of the page tells you when that memory is relevant. Later stages let people and their AI collaborators save selected records in [one shared memory](docs/VISION.md#one-memory-for-the-memex-family).
 
-> **Status: pre-alpha.** [M1 Soul](https://github.com/Two-Weeks-Team/memex-in-browser/releases/tag/v0.1.0) has shipped. M2a capture and search and M2b’s reading dashboard are included. See the [M1 acceptance record](docs/M1_ACCEPTANCE.md). M2c is the first release with source install and uninstall scripts.
+> **Status: pre-alpha.** M3 (0.5.0) adds scoped MCP access, confirmed Chrome actions and local validation runs. See the [M3 acceptance record](docs/M3_ACCEPTANCE.md).
 
 ## Features
 
@@ -19,7 +19,7 @@ Besides page text, it records clicks, which parts of a page were on screen and f
 
 - A **Chrome extension** draws the cat and captures pages.
 - A **Mac app** runs [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) for search and [Qwen3](https://huggingface.co/Qwen/Qwen3-0.6B) for the wiki with Swift MLX. The Rust core owns the database. Chrome uses the same Rust URL and capture rules compiled to WebAssembly. Captured pages, the FTS5 keyword index, and embeddings share one SQLCipher database. The core searches vectors in memory and accepts connections over a Unix socket.
-- The personal memory pipeline runs on the Mac. Later stages add optional AI access through MCP and sharing of selected records. Transfers to external AIs and other members require explicit approval.
+- The personal memory pipeline runs on the Mac. The optional MCP connection grants only selected records and tools. Transfers to external AIs require confirmation of the payload and destination.
 
 Requirements: an Apple Silicon Mac with 16 GB of memory or more, and Google Chrome.
 
@@ -33,7 +33,7 @@ Turn on YouTube recording in the dashboard for each Chrome profile you want to i
 
 Use an Apple Silicon Mac with at least 16 GB of memory, Google Chrome, Xcode with Swift 6.2 or later and the Metal Toolchain, and Rust installed through rustup.
 
-Run these commands from the macOS account that will use Memex. If Memex is already running, choose **종료** from its Mac menu bar before upgrading.
+Run these commands from the macOS account that will use Memex. If Memex is already running, choose **종료** from its Mac menu bar before upgrading. Make a private, verified recovery copy of the installed app, its data folder, the native messaging host registration and the registered Chrome extension folder. Keep the existing Keychain item in place. Database migrations are forward-only, so an older app needs the pre-upgrade data copy.
 
 ```sh
 xcodebuild -downloadComponent MetalToolchain
@@ -42,7 +42,7 @@ rustup toolchain install 1.100.0 --profile minimal --target wasm32-unknown-unkno
 export RUSTUP_TOOLCHAIN=1.100.0
 export PATH="$HOME/.cargo/bin:$PATH"
 cargo install --locked wasm-bindgen-cli --version 0.2.130
-git clone --branch v0.4.0 https://github.com/Two-Weeks-Team/memex-in-browser.git
+git clone --branch v0.5.0 https://github.com/Two-Weeks-Team/memex-in-browser.git
 cd memex-in-browser
 scripts/install.sh
 ```
@@ -53,7 +53,7 @@ The script builds and signs the Mac app, verifies and installs the pinned local 
 2. On a page you want to remember, click Memex in the toolbar. When the side panel says it is connected, select **이 페이지 저장**.
 3. Enter a keyword in **기억 검색** and select the result’s title to open the original. You can also use meaning and image-description search after indexing.
 
-Repeat the extension step in each Chrome profile you use. If you move the extension folder, load it again from the new path. Its fixed key keeps the Chrome extension ID.
+Save pages explicitly from the side panel. Repeat the extension step in each Chrome profile you use. If you move the extension folder, load it again from the new path. Its fixed key keeps the Chrome extension ID.
 
 ## Data and network use
 

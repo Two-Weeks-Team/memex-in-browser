@@ -17,6 +17,7 @@ final class CoreProcess: @unchecked Sendable {
     private let executable: URL
     private let home: URL
     private let memoryKey: Data?
+    private let adminKey: Data?
     private var process: Process?
     private var stopDone: DispatchGroup?  // set while a stop is under way; start() and a second stop wait on it
     private var dying: Process?  // an old core still alive after stop's last wait (SIGKILL normally ends it)
@@ -24,10 +25,11 @@ final class CoreProcess: @unchecked Sendable {
     private(set) var lastExitCode: Int32?
     private var terminationObserver: NSObjectProtocol?
 
-    init(executable: URL, home: URL, memoryKey: Data? = nil) {
+    init(executable: URL, home: URL, memoryKey: Data? = nil, adminKey: Data? = nil) {
         self.executable = executable
         self.home = home
         self.memoryKey = memoryKey
+        self.adminKey = adminKey
     }
 
     static func coreURL(environment: [String: String], executable: URL?) -> URL {
@@ -59,7 +61,9 @@ final class CoreProcess: @unchecked Sendable {
         let p = Process()
         p.executableURL = executable
         let keyPipe = memoryKey.map { _ in Pipe() }
-        p.arguments = Self.arguments + (keyPipe == nil ? [] : ["--memory-key-stdin"])
+        p.arguments = Self.arguments + (keyPipe == nil ? [] : [
+            adminKey == nil ? "--memory-key-stdin" : "--app-keys-stdin"
+        ])
         var env = ProcessInfo.processInfo.environment
         env["MIB_HOME"] = home.path
         p.environment = env
@@ -76,6 +80,9 @@ final class CoreProcess: @unchecked Sendable {
         process = p
         if let key = memoryKey, let writer = keyPipe?.fileHandleForWriting {
             try writer.write(contentsOf: key)
+            if let adminKey {
+                try writer.write(contentsOf: adminKey)
+            }
         }
     }
 

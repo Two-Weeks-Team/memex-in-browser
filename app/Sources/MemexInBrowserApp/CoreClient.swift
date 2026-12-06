@@ -49,7 +49,13 @@ final class CoreClient: Sendable {
         return try CoreStatus.decode(body)
     }
 
-    private func exchange(send payload: Data, until type: String) async throws -> Data {
+    func admin(_ request: Data, key: Data) async throws -> Data {
+        let token = key.map { String(format: "%02x", $0) }.joined()
+        let hello = try Frame.encode(["type": "hello", "client": "mcp_admin", "protocol": 1, "token": token])
+        return try await exchange(send: hello + request, until: nil)
+    }
+
+    private func exchange(send payload: Data, until type: String?) async throws -> Data {
         let conn = NWConnection(to: .unix(path: socketPath), using: .tcp)
         let queue = DispatchQueue(label: "mib.core-client")
         defer { conn.cancel() }
@@ -80,7 +86,7 @@ final class CoreClient: Sendable {
             if obj?["type"] as? String == "error" {
                 throw ClientError.coreError(obj?["message"] as? String ?? "error")
             }
-            if obj?["type"] as? String == type { return body }
+            if type == nil || obj?["type"] as? String == type { return body }
         }
     }
 

@@ -163,3 +163,53 @@ fn recovers_a_partially_written_wrapper_before_retrying() {
     assert!(!journal.exists());
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn normal_install_reuses_the_app_and_registered_qa_starts_without_a_menu() {
+    let (root, _, app) = fixture("launch-policy");
+    let account = root.join("account");
+    let default_home = account.join("Library/Application Support/MemexInBrowser");
+    let default_host = account.join("Chrome/NativeMessagingHosts");
+    let output = command("install-host", &default_home)
+        .arg("--app")
+        .arg(&app)
+        .arg("--manifest-dir")
+        .arg(&default_host)
+        .env("HOME", &account)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let configured: Value =
+        serde_json::from_slice(&fs::read(default_home.join("relay.json")).unwrap()).unwrap();
+    assert_eq!(configured["launch"][0], "/usr/bin/open");
+    assert!(
+        !configured["launch"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("-n"))
+    );
+
+    let qa_home = root.join("data");
+    let qa_host = root.join("profiles/chrome/NativeMessagingHosts");
+    fs::write(root.join(".memex-validation"), "").unwrap();
+    let output = install(&qa_home, &app, &[qa_host]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let configured: Value =
+        serde_json::from_slice(&fs::read(qa_home.join("relay.json")).unwrap()).unwrap();
+    assert!(
+        configured["launch"][0]
+            .as_str()
+            .unwrap()
+            .ends_with("Contents/MacOS/MemexInBrowserApp")
+    );
+    assert_eq!(configured["launch"][1], "--qa-background");
+    fs::remove_dir_all(root).unwrap();
+}

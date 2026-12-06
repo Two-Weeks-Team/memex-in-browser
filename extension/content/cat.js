@@ -232,10 +232,53 @@
     };
   }
 
-  chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  function locateQuote(quote, highlight) {
+    const root = document.querySelector("main, article") || document.body;
+    if (!root || typeof quote !== "string" || !quote || quote.length > 300) return false;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const excluded = `${PRIVATE_SELECTOR}, button, script, style`;
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const parent = node.parentElement;
+      const offset = node.data.indexOf(quote);
+      if (offset < 0 || !parent || parent.closest(excluded)
+          || !parent.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      parent.scrollIntoView({ block: "center", behavior: "instant" });
+      if (highlight) {
+        const range = document.createRange();
+        range.setStart(node, offset);
+        range.setEnd(node, offset + quote.length);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (!msg || typeof msg !== "object") return;
     if (msg.type === "capture_page") {
       reply(gate.removed ? null : snapshotPage());
+      return;
+    }
+    if (msg.type === "browser_action_source") {
+      reply(sender.id === chrome.runtime.id && !gate.removed ? { url: location.href } : null);
+      return;
+    }
+    if (msg.type === "approved_page_action") {
+      if (sender.id !== chrome.runtime.id || gate.removed) {
+        reply({ ok: false, reason: "unavailable" });
+        return;
+      }
+      if (msg.url !== location.href) {
+        reply({ ok: false, reason: "source_changed" });
+        return;
+      }
+      const ok = (msg.kind === "scroll" || msg.kind === "highlight")
+        && locateQuote(msg.quote, msg.kind === "highlight");
+      reply({ ok, reason: ok ? undefined : "quote_not_found" });
       return;
     }
     if (gate.removed && msg.type !== "resync") return;

@@ -1,6 +1,8 @@
 // Loads the service worker with a fake `chrome` to check how it handles storage failures.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import initReadingRules from "../generated/reading_rules.js";
 
 let loads = 0;
 
@@ -13,6 +15,7 @@ function fakeChrome({ failGet = false, failSet = false } = {}) {
   const chrome = {
     runtime: {
       getManifest: () => ({ version: "0.1.0" }),
+      getURL: path => `chrome-extension://fixture/${path}`,
       lastError: null,
       connectNative: () => {
         const port = {
@@ -69,10 +72,10 @@ async function loadServiceWorker(opts) {
   return { ...fake, timers, unhandled, done };
 }
 
-function ask(sw, msg) {
+function ask(sw, msg, sender = {}) {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(`no response to ${msg.type}`)), 500);
-    const keep = sw.listeners.message[0](msg, {}, (r) => {
+    const keep = sw.listeners.message[0](msg, sender, (r) => {
       clearTimeout(t);
       resolve(r);
     });
@@ -181,6 +184,66 @@ test("opening the panel from a dot keeps the dot's ids for that window's panel; 
       { type: "get_log", limit: 50, ids: [9] },
       { type: "get_log", limit: 50 },
     ]);
+  } finally {
+    sw.done();
+  }
+});
+
+test("approved page actions recheck the exact URL of the open source", async () => {
+  await initReadingRules({ module_or_path: await readFile(new URL("../generated/reading_rules_bg.wasm", import.meta.url)) });
+  const sw = await loadServiceWorker();
+  const sender = { url: sw.chrome.runtime.getURL("sidepanel/sidepanel.html") };
+  const url = "https://fixture.test/reading/article";
+  const openedUrl = `${url}?utm_source=qa#section`;
+  const quote = "A saved sentence.";
+  try {
+    const sent = [];
+    let openTab = { id: 11, windowId: 22 };
+    let currentUrl = openedUrl;
+    sw.chrome.tabs.get = async id => {
+      assert.equal(id, 11);
+      return openTab;
+    };
+    sw.chrome.tabs.sendMessage = async (id, payload, options) => {
+      if (payload.type === "browser_action_source") {
+        assert.equal(id, 11);
+        assert.deepEqual(options, { frameId: 0 });
+        return { url: currentUrl };
+      }
+      sent.push({ id, payload, options });
+      return { ok: payload.url === openedUrl };
+    };
+    const preview = action => ask(sw, {
+      type: "browser_action_preview", window_id: 22, tab_id: 11, action,
+    }, sender);
+    const confirm = (ticket, approved) => ask(sw, { type: "browser_action_confirm", ticket, approved }, sender);
+    const action = { kind: "highlight", url, quote };
+    const pending = await preview(action);
+    assert.equal(pending.ok, true);
+    assert.equal(pending.preview.url, url);
+    const result = await confirm(pending.ticket, true);
+    assert.deepEqual(sent, [{
+      id: 11, payload: { type: "approved_page_action", kind: "highlight", url: openedUrl, quote }, options: { frameId: 0 },
+    }]);
+    assert.equal(result.ok, true);
+
+    const moved = await preview(action);
+    openTab = { ...openTab, windowId: 23 };
+    assert.equal((await confirm(moved.ticket, true)).reason, "source_window_changed");
+
+    const changed = await preview(action);
+    openTab = { ...openTab, windowId: 22 };
+    currentUrl = "https://fixture.test/reading/different";
+    assert.equal((await confirm(changed.ticket, true)).reason, "source_changed");
+
+    const cancelled = await preview(action);
+    assert.equal((await confirm(cancelled.ticket, false)).reason, "not_approved");
+    assert.equal((await preview({ ...action, url: "http://127.0.0.1/private" })).reason, "excluded");
+
+    const excluded = await preview(action);
+    currentUrl = `${url}#access_token=synthetic`;
+    assert.equal((await confirm(excluded.ticket, true)).reason, "excluded");
+    assert.equal(sent.length, 1);
   } finally {
     sw.done();
   }

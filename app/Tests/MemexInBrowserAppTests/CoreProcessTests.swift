@@ -14,6 +14,19 @@ final class CoreProcessTests: XCTestCase {
         try? FileManager.default.removeItem(at: dir)
     }
 
+    func testApplicationInstanceLockUsesTheCanonicalDataFolder() throws {
+        let home = dir.appendingPathComponent("home")
+        var primary = try HomeInstanceLock(home: home)
+        XCTAssertNotNil(primary)
+        let alias = dir.appendingPathComponent("alias")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: home)
+        XCTAssertNil(try HomeInstanceLock(home: alias))
+        let other = try HomeInstanceLock(home: dir.appendingPathComponent("other"))
+        XCTAssertNotNil(other)
+        primary = nil
+        XCTAssertNotNil(try HomeInstanceLock(home: alias))
+    }
+
     /// A stand-in for python that ignores its arguments and runs until terminated.
     private func fakeCore() throws -> URL {
         let url = dir.appendingPathComponent("python3")

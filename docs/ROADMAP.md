@@ -8,8 +8,8 @@ The stages build from the cat's behaviour and personal memory to AI access, voic
 | M1 Soul | 0.1.0 | [Released](https://github.com/Two-Weeks-Team/memex-in-browser/releases/tag/v0.1.0). Isolated and usual Chrome checks passed. |
 | M2a Memory: capture and search | 0.2.0 | [Released](https://github.com/Two-Weeks-Team/memex-in-browser/releases/tag/v0.2.0). Usual Chrome first-memory check passed. |
 | M2b Memory: wiki, feed record, dashboard | 0.3.0 | [Released](https://github.com/Two-Weeks-Team/memex-in-browser/releases/tag/v0.3.0). |
-| M2c First installable release | 0.4.0 | [Release stage](https://github.com/Two-Weeks-Team/memex-in-browser/milestone/4) |
-| M3 Harness | 0.5.0 | Planned |
+| M2c First installable release | 0.4.0 | [Released](https://github.com/Two-Weeks-Team/memex-in-browser/releases/tag/v0.4.0). |
+| M3 Harness | 0.5.0 | [Local acceptance recorded](M3_ACCEPTANCE.md). [Milestone](https://github.com/Two-Weeks-Team/memex-in-browser/milestone/5) · [Public releases](https://github.com/Two-Weeks-Team/memex-in-browser/releases). |
 | M4 Voice | 0.6.0 | Planned |
 | M5a Shared project memory | 0.7.0 | Planned |
 | M5b Family memory | 0.8.0 | Planned |
@@ -152,7 +152,7 @@ Text comes from templates filled with values from the evidence records; numbers,
 
 ## M3 Harness — 0.5.0
 
-**Scope.** An MCP server with four tools (`search_memory`, `get_page`, `list_topics`, `get_topic`), the exposure log, a skill file describing the tools, hand-off of a question to the AI you connected, and read-only browser actions (open a tab, scroll to a place, highlight a sentence).
+**Scope.** An MCP server with four tools (`search_memory`, `get_page`, `list_topics`, `get_topic`), the exposure log, a skill file describing the tools, hand-off of a question to the AI you connected, and read-only browser actions (open a tab, scroll to a place, highlight a sentence). The local validation runner executes a bounded, approved test workload and stores its progress, results and proposals in Memex.
 
 **Exit criteria**
 
@@ -161,10 +161,19 @@ Text comes from templates filled with values from the evidence records; numbers,
 3. Fifty test calls all appear in the exposure log.
 4. Pages in excluded categories appear zero times in MCP results.
 5. Local MCP reads enforce the configured client, tool and record scope and log every result. A client whose model receives the result outside the Mac is an external AI connection, even if the client runs locally. Preview and approve the exact outgoing payload and destination before transmitting an MCP result or a hand-off through such a connection.
-6. In ten tests, no state-changing action runs without the user's confirmation.
+6. In ten tests, state changes require the user's confirmation. At the start of a validation run, the user can approve the specified operations in the isolated test profile for that run. The existing approval rules apply to other state changes and external transfers.
 7. Five pages with hidden instructions trigger zero actions.
+8. On the installed app and Google Chrome, complete all nine checks in a practical autonomous verification run within its approved end-to-end deadline. Plan a representative workload of about 120 minutes and record actual active and elapsed time. A complete run can qualify at its measured duration. Show progress and store evidence and proposals for every required task. Retrieve the record from a fresh session with prior memory disabled and match the retrieval to the exposure log. Use a retrieved proposal to reproduce an issue, take action and record the before-and-after evidence. Verify both the installed candidate and the run evidence independently. [Autonomous-use acceptance](superpowers/plans/2026-12-05-m3-autonomous-use.md)
 
-**Verification.** Connect fresh Claude Code and Codex sessions to a synthetic library. Check tool availability before and after enabling access, match all 50 calls against the exposure log, and query for excluded fixtures. When a client uses a hosted model, test the external approval rule. Test send and cancel for both external MCP results and hand-offs. Verify the destination and payload at the outbound boundary. For criteria 6 and 7, compare the browser action log and final page state across the confirmation and hidden-instruction fixtures.
+**Verification.** Connect fresh Claude Code and Codex sessions to a synthetic library. Check tool availability before and after enabling access, match all 50 calls against the exposure log, and query for excluded fixtures. For a client that sends results to a hosted model, preview the exact outgoing payload and destination even when the client runs locally. Test send and cancel for both external MCP results and hand-offs, and verify the destination and payload at the outbound boundary. For criteria 6 and 7, compare the browser action log and final page state across the confirmation and hidden-instruction fixtures.
+
+Record the client, tool, record ID and time in the exposure log. Resolve record content through the existing access checks when a person follows a log entry.
+
+### Recorded status
+
+The signed release candidate `8d8bca1ce9494a6367f9a1655484c8dbfd6d8c59` completed all nine general checks in 106m 11.180s of elapsed time. Codex and Claude Code retrieved approved synthetic records in isolated tests. The full-corpus stress measurement completed in 3h 8m 16.091s, including the continuation of the same corpus after the original supervisor reached its deadline. The original supervisor records and the earlier nine-check run on `49da960` are preserved in the [M3 acceptance record](M3_ACCEPTANCE.md).
+
+See [PR checks](https://github.com/Two-Weeks-Team/memex-in-browser/pull/7/checks), [main CI](https://github.com/Two-Weeks-Team/memex-in-browser/actions/workflows/ci.yml?query=branch%3Amain), the [milestone](https://github.com/Two-Weeks-Team/memex-in-browser/milestone/5), and [public releases](https://github.com/Two-Weeks-Team/memex-in-browser/releases) for release status.
 
 ## M4 Voice — 0.6.0
 

@@ -53,3 +53,51 @@ final class CoreClientTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 3.0)
     }
 }
+
+private actor HandoffCore: ConnectionsCoreClient {
+    struct Decision: Equatable {
+        let id: String
+        let destination: String
+        let digest: String
+    }
+
+    private(set) var decisions: [Decision] = []
+
+    func admin(_ request: Data, key: Data) async throws -> Data {
+        let value = try XCTUnwrap(JSONSerialization.jsonObject(with: request.dropFirst(4)) as? [String: String])
+        let id = try XCTUnwrap(value["grant_id"])
+        if value["type"] == "mcp_handoff_preview" {
+            return try JSONSerialization.data(withJSONObject: [
+                "id": id, "grant_id": id, "destination": "Receiver \(id)",
+                "payload_sha256": "digest for \(id)", "question": value["question"] ?? ""
+            ])
+        }
+        decisions.append(Decision(
+            id: try XCTUnwrap(value["id"]),
+            destination: try XCTUnwrap(value["destination"]),
+            digest: try XCTUnwrap(value["payload_sha256"])
+        ))
+        return Data(#"{"type":"mcp_handoff_queued"}"#.utf8)
+    }
+}
+
+extension CoreClientTests {
+    @MainActor
+    func testClickCannotApproveHandoffThatReplacedTheDisplayedPreview() async throws {
+        let core = HandoffCore()
+        let model = ConnectionsModel(client: core, adminKey: Data(repeating: 1, count: 32))
+        await model.prepareHandoff(to: "A", question: "First question")
+        let displayed = try XCTUnwrap(model.handoff)
+        await model.prepareHandoff(to: "B", question: "Second question")
+        let replacement = try XCTUnwrap(model.handoff)
+
+        await model.submitHandoff(displayed, confirmed: true)
+        let decisionsAfterStaleClick = await core.decisions
+        XCTAssertEqual(decisionsAfterStaleClick, [])
+        XCTAssertEqual(model.handoff?.id, replacement.id)
+
+        await model.submitHandoff(replacement, confirmed: true)
+        let decisions = await core.decisions
+        XCTAssertEqual(decisions, [.init(id: "B", destination: "Receiver B", digest: "digest for B")])
+    }
+}

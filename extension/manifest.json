@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Memex in Browser",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "브라우저 구석의 고양이가 기록에 근거가 있을 때만 말해요. 기록은 이 Mac에만 남아요.",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsszulHB02mRSCqcMgq7sx24wvrRQDrsIekGm6LJ8dBY6a8LLTRcOmQmSuLq4MMawUHhW/arwztolqs18XFTFhfAezvfKBf18M6kbKe1L4tUA7nFZDlmiMeFkxpOKTY1EOAru6edrpc8FgdNX7wZBEcDLUV31+LGT8mua//cFLEVFs+Yw2ONnyFg+YLdU1Pm/o7hjfY6CIaOQ3iZTiAOV8gqof0cuKUFtbrmU0iIGCANpbYcc44+xdDrOVCmTYsqMznq5vS0iA3ke+cwjjyLPbYiaS7oX7sA2PFO9HzfRRkyOUnOu1hQq5zMw0WjGyyGNuO832l/ebnpXWdwymJj0NwIDAQAB",

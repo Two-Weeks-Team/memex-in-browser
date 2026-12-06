@@ -94,6 +94,13 @@ fn similarity(left: &[f32; DIMENSIONS], right: &[f32; DIMENSIONS]) -> f32 {
 }
 
 pub fn build(db: &Connection) -> rusqlite::Result<Projection> {
+    build_for(db, |_| true)
+}
+
+pub(crate) fn build_for(
+    db: &Connection,
+    include: impl Fn(&Source) -> bool,
+) -> rusqlite::Result<Projection> {
     const GROUP_SIMILARITY: f32 = 0.72;
     let mut groups = Vec::<Group>::new();
     // A fixed set of recent exemplars per band bounds scoring even if every
@@ -124,6 +131,9 @@ pub fn build(db: &Connection) -> rusqlite::Result<Projection> {
     })?;
     for row in rows {
         let (source, vector) = row?;
+        if !include(&source) {
+            continue;
+        }
         let nearest = vector.as_ref().and_then(|vector| {
             seeds
                 .close_to(vector)

@@ -16,6 +16,15 @@ const SEARCH_LIMIT: usize = 5;
 static TERMS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[^\W_]+").expect("the static expression is valid"));
 
+pub(crate) fn keyword_expression(query: &str) -> String {
+    TERMS
+        .find_iter(query)
+        .take(16)
+        .map(|term| format!("\"{}\"*", term.as_str()))
+        .collect::<Vec<_>>()
+        .join(" AND ")
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SearchHit {
     pub id: i64,
@@ -296,12 +305,7 @@ impl MemoryStore {
     }
 
     pub fn keywords(&self, query: &str) -> rusqlite::Result<Vec<SearchHit>> {
-        let expression = TERMS
-            .find_iter(query)
-            .take(16)
-            .map(|term| format!("\"{}\"*", term.as_str()))
-            .collect::<Vec<_>>()
-            .join(" AND ");
+        let expression = keyword_expression(query);
         if expression.is_empty() {
             return Ok(Vec::new());
         }

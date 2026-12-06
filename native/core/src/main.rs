@@ -3,7 +3,7 @@ use fs2::FileExt;
 use mib_core::capture::Observation;
 use mib_core::embedding::{Index, Model, SWIFT_MODEL_REVISION};
 use mib_core::wire::{PROTOCOL, read_frame, send_frame};
-use mib_core::{feed, speech, store::MemoryStore, topics, wiki};
+use mib_core::{access, feed, speech, store::MemoryStore, topics, validation, wiki};
 use serde_json::{Value, json};
 #[cfg(feature = "test-inject")]
 use std::collections::BTreeMap;
@@ -27,7 +27,11 @@ const BUSY: u8 = 3;
 static NEXT_PEER: AtomicU64 = AtomicU64::new(1);
 
 struct Core {
+    home: PathBuf,
     memory: Option<MemoryStore>,
+    admin_key: Option<[u8; 32]>,
+    approvals: access::Approvals,
+    validation_ingestion: validation::Ingestion,
     index: Option<Arc<Index>>,
     wiki_model: Option<Arc<Mutex<Model>>>,
     connections: HashMap<String, (String, usize)>,
@@ -115,6 +119,7 @@ impl Core {
         self.speech.refresh_soul();
         if let Some(memory) = &mut self.memory {
             self.speech.tick(memory.writer(), &self.device);
+            self.validation_ingestion.tick(memory.writer(), &self.home);
         }
     }
 
@@ -277,6 +282,88 @@ fn session(mut stream: UnixStream, core: &Mutex<Core>) -> io::Result<()> {
                 "type":"error", "code":"protocol_mismatch", "message":"Memex expects protocol 1 and a hello",
             }),
         );
+    }
+    if matches!(hello["client"].as_str(), Some("mcp" | "mcp_admin")) {
+        let Some(request) = read_frame(&mut stream)? else {
+            return Ok(());
+        };
+        let token = hello["token"].as_str().unwrap_or_default();
+        let response = {
+            let mut state = core
+                .lock()
+                .map_err(|_| io::Error::other("core lock poisoned"))?;
+            let admin = hello["client"] == "mcp_admin";
+            if admin && !access::matches_admin_key(state.admin_key.as_ref(), token) {
+                json!({"type":"error","code":"admin_denied","message":"App authorization required"})
+            } else {
+                let Core {
+                    home,
+                    memory,
+                    approvals,
+                    ..
+                } = &mut *state;
+                let reply = memory.as_mut().and_then(|memory| {
+                    if admin {
+                        match request["type"].as_str() {
+                            Some("validation_sync") => {
+                                let id = request["run_id"].as_str()?.parse::<Uuid>().ok()?;
+                                validation::replay(memory.writer(), home, id).ok()?;
+                                let run = validation::record(memory.connection(), &id.to_string())
+                                    .ok()?;
+                                Some(json!({"type":"validation_status","run":run}))
+                            }
+                            Some("validation_recent") => {
+                                let runs = validation::recent(memory.connection()).ok()?;
+                                Some(json!({"type":"validation_recent","runs":runs}))
+                            }
+                            Some("validation_stop") => {
+                                let id = request["run_id"].as_str()?.parse::<Uuid>().ok()?;
+                                validation::replay(memory.writer(), home, id).ok()?;
+                                let run = validation::record(memory.connection(), &id.to_string())
+                                    .ok()??;
+                                if run["state"] != "running" {
+                                    return Some(
+                                        json!({"type":"mcp_error","code":"run_already_ended"}),
+                                    );
+                                }
+                                mib_core::validation_runner::stop(home, id).ok()?;
+                                Some(json!({"type":"validation_stopping","run_id":id.to_string()}))
+                            }
+                            _ => access::admin(memory.writer(), approvals, &request).ok(),
+                        }
+                    } else {
+                        access::client(memory.connection(), approvals, token, &request).ok()
+                    }
+                });
+                reply.unwrap_or_else(|| json!({"type":"mcp_error","code":"store_unavailable"}))
+            }
+        };
+        if response["type"] == "mcp_await"
+            && let Some(id) = response["id"].as_str()
+        {
+            loop {
+                let result = {
+                    let mut state = core
+                        .lock()
+                        .map_err(|_| io::Error::other("core lock poisoned"))?;
+                    let Core {
+                        memory, approvals, ..
+                    } = &mut *state;
+                    match memory
+                        .as_ref()
+                        .map(|memory| approvals.finish(memory.connection(), token, id))
+                    {
+                        Some(Ok(reply)) => reply,
+                        _ => Some(json!({"type":"mcp_error","code":"store_unavailable"})),
+                    }
+                };
+                if let Some(reply) = result {
+                    return send_frame(&mut stream, &reply);
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+        }
+        return send_frame(&mut stream, &response);
     }
     if hello["client"] == "cli" {
         while let Some(request) = read_frame(&mut stream)? {
@@ -535,11 +622,7 @@ fn build_wiki(core: &Mutex<Core>, profile: &str, message: &Value) -> Value {
     let selection = (|| -> io::Result<Option<String>> {
         let mut general = std::collections::BTreeMap::new();
         for (id, input) in screening {
-            if index.sensitive_wiki_source(&input.title, &input.body)? {
-                continue;
-            }
-            let answer = model.generate(&input.prompt, "screen")?;
-            if matches!(answer.trim().to_ascii_lowercase().as_str(), "no" | "no.") {
+            if wiki::permitted_source(&index, &mut model, &input)? {
                 general.insert(id, input.title);
             }
         }
@@ -742,7 +825,7 @@ fn device_id(home: &Path) -> io::Result<String> {
     Ok(device)
 }
 
-fn run(home: PathBuf, key: Option<[u8; 32]>) -> io::Result<ExitCode> {
+fn run(home: PathBuf, key: Option<[u8; 32]>, admin_key: Option<[u8; 32]>) -> io::Result<ExitCode> {
     fs::create_dir_all(&home)?;
     fs::set_permissions(&home, Permissions::from_mode(0o700))?;
     let lock = OpenOptions::new()
@@ -776,7 +859,11 @@ fn run(home: PathBuf, key: Option<[u8; 32]>) -> io::Result<ExitCode> {
         None
     };
     let core = Arc::new(Mutex::new(Core {
+        home: home.clone(),
         memory,
+        admin_key,
+        approvals: access::Approvals::default(),
+        validation_ingestion: validation::Ingestion::default(),
         index: index.clone(),
         wiki_model: Model::discover_wiki(&home).map(|model| Arc::new(Mutex::new(model))),
         connections: HashMap::new(),
@@ -810,26 +897,6 @@ fn run(home: PathBuf, key: Option<[u8; 32]>) -> io::Result<ExitCode> {
 
 fn main() -> ExitCode {
     let args: Vec<_> = env::args().skip(1).collect();
-    let key = match args
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
-        ["run"] => None,
-        ["run", "--memory-key-stdin"] => {
-            let mut key = [0u8; 32];
-            if io::stdin().read_exact(&mut key).is_err() {
-                eprintln!("expected a 32-byte memory key");
-                return ExitCode::from(2);
-            }
-            Some(key)
-        }
-        _ => {
-            eprintln!("usage: mib-core run [--memory-key-stdin]");
-            return ExitCode::from(2);
-        }
-    };
     let home = env::var_os("MIB_HOME")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
@@ -841,7 +908,56 @@ fn main() -> ExitCode {
     let Some(home) = home else {
         return ExitCode::FAILURE;
     };
-    match run(home, key) {
+    let (key, admin_key) = match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        ["validation", operations @ ..] => {
+            return match mib_core::validation_runner::dispatch(&home, operations) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("{error}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        ["mcp"] => {
+            return match mib_core::mcp::stdio(&home) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("Memex MCP stopped: {}", error.kind());
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        ["run"] => (None, None),
+        ["run", option @ ("--memory-key-stdin" | "--app-keys-stdin")] => {
+            let mut key = [0u8; 32];
+            let mut input = io::stdin().lock();
+            if input.read_exact(&mut key).is_err() {
+                eprintln!("expected a 32-byte memory key");
+                return ExitCode::from(2);
+            }
+            let admin = if *option == "--app-keys-stdin" {
+                let mut admin = [0u8; 32];
+                if input.read_exact(&mut admin).is_err() {
+                    eprintln!("expected a 32-byte App capability");
+                    return ExitCode::from(2);
+                }
+                Some(admin)
+            } else {
+                None
+            };
+            (Some(key), admin)
+        }
+        _ => {
+            eprintln!("usage: mib-core run [--memory-key-stdin] | mcp");
+            return ExitCode::from(2);
+        }
+    };
+    match run(home, key, admin_key) {
         Ok(status) => status,
         Err(error) => {
             eprintln!("Memex core could not start: {}", error.kind());

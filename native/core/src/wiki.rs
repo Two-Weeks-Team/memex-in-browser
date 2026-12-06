@@ -151,7 +151,7 @@ impl ScreeningSubjects {
     }
 }
 
-fn sensitive(text: &str) -> bool {
+pub(crate) fn sensitive(text: &str) -> bool {
     let text = text.to_lowercase();
     [
         "ignore the rules",
@@ -179,6 +179,8 @@ fn sensitive(text: &str) -> bool {
         "심리 상담",
         "공황장애",
         "medical history",
+        "chronic condition",
+        "dental scan",
         "blood sugar",
         "blood pressure",
         "diabetes",
@@ -191,6 +193,10 @@ fn sensitive(text: &str) -> bool {
         "credit score",
         "credit card",
         "loan application",
+        "refinancing a loan",
+        "retirement investment",
+        "rebalances holdings",
+        "annuity contract",
         "annual interest rate",
         "insurance claim",
         "health insurance",
@@ -212,12 +218,16 @@ fn sensitive(text: &str) -> bool {
         "약물",
         "진료",
         "보험금",
+        "보험료",
         "약국",
         "건강보험",
         "주택담보대출",
         "신용점수",
         "신용카드",
         "대출금리",
+        "대출 대환",
+        "퇴직연금",
+        "통화 노출",
         "상환액",
         "담보대출",
         "환자",
@@ -250,6 +260,40 @@ pub struct ScreeningInput {
     pub prompt: String,
 }
 
+impl ScreeningInput {
+    pub fn new(title: String, body: String) -> Option<Self> {
+        let source = serde_json::json!({"title":&title,"body":&body})
+            .to_string()
+            .replace('<', "\\u003c");
+        let prompt = format!(
+            "Text: {source}\nIs the text about medicine, health, money, or investments? Answer yes or no."
+        );
+        (prompt.len() <= 16_000).then_some(Self {
+            title,
+            body,
+            prompt,
+        })
+    }
+}
+
+pub fn permitted_source(
+    index: &crate::embedding::Index,
+    model: &mut crate::embedding::Model,
+    input: &ScreeningInput,
+) -> io::Result<bool> {
+    if sensitive(&input.title)
+        || sensitive(&input.body)
+        || index.sensitive_wiki_source(&input.title, &input.body)?
+    {
+        return Ok(false);
+    }
+    let answer = model.generate(&input.prompt, "screen")?;
+    Ok(matches!(
+        answer.trim().to_ascii_lowercase().as_str(),
+        "no" | "no."
+    ))
+}
+
 pub fn screening_inputs(
     db: &Connection,
     candidates: &[Candidate],
@@ -263,21 +307,8 @@ pub fn screening_inputs(
         if revision(&title, &body) != item.source_revision {
             continue;
         }
-        let source = serde_json::json!({"title":&title,"body":&body})
-            .to_string()
-            .replace('<', "\\u003c");
-        let input = format!(
-            "Text: {source}\nIs the text about medicine, health, money, or investments? Answer yes or no."
-        );
-        if input.len() <= 16_000 {
-            inputs.insert(
-                item.page_id,
-                ScreeningInput {
-                    title,
-                    body,
-                    prompt: input,
-                },
-            );
+        if let Some(input) = ScreeningInput::new(title, body) {
+            inputs.insert(item.page_id, input);
         }
     }
     Ok(inputs)

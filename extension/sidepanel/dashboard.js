@@ -99,6 +99,28 @@ function escapeMarkdown(text) {
   return text.replace(/[\\`*_{}\[\]<>()#+.!|~-]/g, "\\$&");
 }
 
+async function requestSourceAction(kind, url, quote) {
+  try {
+    const { id: windowId } = await chrome.windows.getCurrent();
+    const [tab] = await chrome.tabs.query({ active: true, windowId });
+    const proposed = await chrome.runtime.sendMessage({
+      type: "browser_action_preview", window_id: windowId, tab_id: tab?.id, action: { kind, url, quote },
+    });
+    if (!proposed?.ok) {
+      status.textContent = "이 원문은 조작할 수 없어요.";
+      return;
+    }
+    const { preview } = proposed;
+    const action = kind === "highlight" ? "이 문장을 강조할까요?" : "이 문장으로 스크롤할까요?";
+    const approved = window.confirm(`${action}\n${preview.url}\n${preview.quote}`);
+    const result = await chrome.runtime.sendMessage({ type: "browser_action_confirm", ticket: proposed.ticket, approved }).catch(() => null);
+    status.textContent = !approved ? "취소했어요." : result?.ok
+      ? "원문에서 문장을 찾았어요." : "원본을 연 뒤 같은 탭에서 다시 시도해 주세요.";
+  } catch (_) {
+    status.textContent = "이 원문은 조작할 수 없어요.";
+  }
+}
+
 function renderWiki(wiki, topics) {
   const list = get("wiki-topics");
   const names = new Map(topics.map((topic) => [topic.key, topic.title]));
@@ -120,6 +142,12 @@ function renderWiki(wiki, topics) {
     const row = element("li");
     row.dataset.pageId = sentence.source.page_id;
     row.append(`${sentence.text} `, link);
+    for (const [kind, label] of [["scroll", "문장 위치"], ["highlight", "문장 강조"]]) {
+      const button = element("button", label);
+      button.type = "button";
+      button.addEventListener("click", () => requestSourceAction(kind, link.href, sentence.text));
+      row.append(button);
+    }
     sections.get(sentence.topic).append(row);
     const url = link.href.replace(/[<>]/g, (character) => encodeURIComponent(character));
     markdown.get(sentence.topic).push(`- ${escapeMarkdown(sentence.text)} [출처](<${url}>)`);

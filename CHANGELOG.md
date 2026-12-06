@@ -9,6 +9,15 @@ All notable changes to this project are documented here. The format follows [Kee
 - Vision, roadmap with stage exit criteria, and versioning plan.
 - First stored project decision, project status and the planned shared project and family memory stages.
 
+## [0.5.0] - 2026-12-05
+
+- Allow chosen AI clients to read a scoped part of personal memory through MCP. Keep a local exposure log and confirm the exact payload and destination for external transfers and hand-offs.
+- Open, scroll to, or highlight source evidence in Chrome through explicit controls in the extension.
+- Run an approved validation plan against an isolated installation and retain its status, results, evidence references and a next action in Memex. Preserve the run journal when the app restarts.
+- Add the scoped grants, exposure log and validation journal tables to the encrypted local database.
+
+[M3 acceptance and evidence](docs/M3_ACCEPTANCE.md)
+
 ## [0.4.0] - 2026-12-04
 
 - Build and install the Mac app and Chrome native host with one source setup command. An Apple Development identity or an ad hoc signature can be used.

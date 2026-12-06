@@ -221,7 +221,8 @@ def test_wiki_model_links_original_and_excludes_sensitive_pages(env):
 
     def route(request):
         title, body = fixture[urlsplit(request.request.url).path.strip("/")]
-        html = f"<!doctype html><title>{title}</title><main><h1>{title}</h1><p>{body}</p></main>"
+        position = ' style="margin-top:1800px"' if request.request.url.startswith(root + "park") else ""
+        html = f"<!doctype html><title>{title}</title><main><h1>{title}</h1><p{position}>{body}</p></main>"
         request.fulfill(content_type="text/html; charset=utf-8", body=html)
 
     ctx.route(f"{root}**", route)
@@ -258,7 +259,50 @@ def test_wiki_model_links_original_and_excludes_sensitive_pages(env):
         with ctx.expect_page() as opened:
             links.first.click()
         try:
-            expect(opened.value.get_by_role("heading", name="Park restoration")).to_be_visible()
+            source = opened.value
+            source.bring_to_front()
+            expect(source.get_by_role("heading", name="Park restoration")).to_be_visible()
+            # The document can render before the document-idle content script reports the visible visit.
+            with encrypted(env) as db:
+                assert wait(
+                    lambda: db.execute("SELECT 1 FROM utterance_log WHERE rule='wiki_updated'").fetchone(),
+                    20,
+                ), "The open wiki source should produce a notice before the tab closes."
+
+            source.goto(root + "park?utm_source=fixture#reading")
+            source.locator("memex-in-browser-root").wait_for(state="attached")
+            row = panel.locator("#wiki-topics li[data-page-id]").first
+            # The fixture opens the side panel document in a normal tab. Keep the source
+            # active while inspecting the confirmation and returning the requested choice.
+            panel.evaluate("""() => {
+                window.confirm = message => {
+                    window.wikiConfirmations.push(message);
+                    return window.wikiApproved;
+                };
+            }""")
+
+            def wiki_action(label, target, approve, expected):
+                target.bring_to_front()
+                panel.evaluate("""approve => {
+                    window.wikiConfirmations = [];
+                    window.wikiApproved = approve;
+                }""", approve)
+                row.get_by_role("button", name=label).evaluate("button => button.click()")
+                expect(panel.locator("#dashboard-status")).to_have_text(expected)
+                dialogs = panel.evaluate("wikiConfirmations")
+                assert len(dialogs) == 1
+                _, source_url, quote = dialogs[0].split("\n", 2)
+                assert source_url == root + "park" and quote in fixture["park"][1]
+
+            wiki_action("문장 위치", source, False, "취소했어요.")
+            assert source.evaluate("window.scrollY") == 0
+            wiki_action("문장 위치", source, True, "원문에서 문장을 찾았어요.")
+            assert source.evaluate("window.scrollY") > 0
+            wiki_action("문장 강조", source, True, "원문에서 문장을 찾았어요.")
+            selected = source.evaluate("getSelection().toString().trim()")
+            assert selected and selected in fixture["park"][1]
+            wiki_action("문장 강조", page, True, "원본을 연 뒤 같은 탭에서 다시 시도해 주세요.")
+            assert not page.evaluate("getSelection().toString()")
         finally:
             opened.value.close()
 

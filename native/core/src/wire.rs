@@ -3,7 +3,7 @@ use std::io::{self, Read, Write};
 
 pub const PROTOCOL: u64 = 1;
 const INBOUND_LIMIT: usize = 64 * 1024 * 1024;
-const OUTBOUND_LIMIT: usize = 1_000_000;
+pub(crate) const OUTBOUND_LIMIT: usize = 1_000_000;
 
 pub fn read_frame(input: &mut impl Read) -> io::Result<Option<Value>> {
     let mut header = [0u8; 4];

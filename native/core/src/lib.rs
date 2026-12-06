@@ -6,7 +6,7 @@ use std::io;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
-pub const SCHEMA_VERSION: u32 = 7;
+pub const SCHEMA_VERSION: u32 = 8;
 pub type StoreResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
 /// Open the M2a encrypted store with its existing raw 32-byte Keychain key.
@@ -26,7 +26,7 @@ pub fn open_memory(path: &Path, key: &[u8; 32]) -> StoreResult<Connection> {
     let mut connection = Connection::open(path)?;
     apply_key(&connection, key)?;
     let version: u32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    if !matches!(version, 0 | 6 | SCHEMA_VERSION) {
+    if !matches!(version, 0 | 6..=SCHEMA_VERSION) {
         return Err(format!("unsupported memory schema version {version}").into());
     }
 
@@ -43,7 +43,7 @@ pub fn open_memory(path: &Path, key: &[u8; 32]) -> StoreResult<Connection> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error.into()),
     }
-    if version == 6 && !backup.exists() {
+    if matches!(version, 6..SCHEMA_VERSION) && !backup.exists() {
         let busy: i64 =
             connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
         if busy != 0 {
@@ -63,7 +63,10 @@ pub fn open_memory(path: &Path, key: &[u8; 32]) -> StoreResult<Connection> {
         if version == 0 {
             migration.execute_batch(include_str!("schema_v6.sql"))?;
         }
-        migration.execute_batch(include_str!("schema_v7.sql"))?;
+        if version < 7 {
+            migration.execute_batch(include_str!("schema_v7.sql"))?;
+        }
+        migration.execute_batch(include_str!("schema_v8.sql"))?;
         migration.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         migration.commit()?;
     }
@@ -133,6 +136,14 @@ fn import_legacy_speech(connection: &mut Connection, path: &Path) -> StoreResult
 pub mod store;
 
 pub mod wire;
+
+pub mod mcp;
+
+pub mod validation;
+
+pub mod validation_runner;
+
+pub mod access;
 
 pub mod embedding;
 
