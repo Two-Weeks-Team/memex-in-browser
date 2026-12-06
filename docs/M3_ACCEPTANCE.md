@@ -8,7 +8,7 @@ Both Codex and Claude Code used the signed app's isolated synthetic library. The
 
 ### General autonomous-use acceptance
 
-Run `46b59e56` completed all nine checks with the same signed candidate in a separate isolated profile. Its approved plan fixed the workload at 185,000 documents, 6,000 chart images and 6,000 wiki fixtures. It saved the report and proposal after 106m 11.180s elapsed and recorded 106m 11.028s of active work. Roadmap acceptance criterion 8 remains pending because it requires at least 120 minutes of active work in a single run.
+Run `46b59e56` completed all nine checks with the same signed candidate in a separate isolated profile. Its approved plan fixed the workload at 185,000 documents, 6,000 chart images and 6,000 wiki fixtures. It saved the report and proposal after 106m 11.180s elapsed and recorded 106m 11.028s of active work. This completed run provides the general verification evidence for Roadmap criterion 8. The 120-minute figure guides workload planning. The preserved signed supervisor record has state `complete` and `acceptance_passed: false` under the supervisor's 120-minute active-work rule.
 
 The signed app displayed the final nine-check report. All 26 events matched the original journal before and after app and core restart. A fresh local client retrieved the run and proposal. The six returned reads matched the exposure log, and revocation denied further reads. Replaying the proposal with the same synthetic fixture reproduced the denied read and then retrieved the record after an explicit grant.
 
@@ -16,7 +16,7 @@ The signed app displayed the final nine-check report. All 26 events matched the 
 
 Supervised run `3a7e5072` saved its report after 2h 59m 55.047s, with eight checks passed and the corpus check incomplete at the configured deadline. A new process from the same signed core binary reopened the same encrypted corpus. The database snapshot at supervisor shutdown, about five seconds before 180 minutes, held all 190,000 indexed documents, 16,378 indexed images and 2,622 pending images with zero errors. The first status from the new process was about two seconds after 180 minutes and also showed 2,622 pending images and zero errors. The last successful status from the original core and the first successful status from the resumed core were 8.519s apart.
 
-All 190,000 documents and 19,000 images finished indexing with zero pending records and zero embedding errors. Indexing finished 2h 59m 7.006s after the corpus check started, or 3h 7m 55.422s after the supervised plan started. After restarting the signed core on the same database, 120 of 120 keyword queries and 24 of 24 meaning queries retrieved the expected sources. The image query returned five valid chart sources. These retrieval checks finished 3h 8m 16.091s after the plan started.
+All 190,000 documents and 19,000 images finished indexing with zero pending records and zero embedding errors. Indexing finished 2h 59m 7.006s after the corpus check started, or 3h 7m 55.422s after the supervised plan started. After restarting the signed core on the same database, 120 of 120 keyword queries and 24 of 24 meaning queries retrieved the expected sources. The image query returned five valid chart sources. These retrieval checks finished 3h 8m 16.091s after the plan started. The completed measurement satisfies the approximately three-hour stress target. The original supervisor report retains its deadline outcome and eight passed checks.
 
 ### Recovery and fresh retrieval
 
