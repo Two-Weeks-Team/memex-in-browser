@@ -1,39 +1,23 @@
-# Memex in Browser
+# Memex in Browser — local browser memory for Chrome on Mac
 
-[한국어](README.ko.md)
+Memex in Browser is an open-source Chrome extension and macOS app that helps you find web pages you have read. Save a page from Chrome, search by keyword, meaning, or image description, and reopen the original. Your personal library is stored in an encrypted database on your Mac.
 
-A personal memory of what you read in Chrome, stored on your Mac. A small cat in the corner of the page tells you when that memory is relevant. Later stages let people and their AI collaborators save selected records in [one shared memory](docs/VISION.md#one-memory-for-the-memex-family).
+[Install from source](#install-from-source) · [Latest public release](https://github.com/Two-Weeks-Team/memex-in-browser/releases/latest) · [한국어 안내](README.ko.md)
 
-> **Status: pre-alpha.** M3 (0.5.0) adds scoped MCP access, confirmed Chrome actions and local validation runs. See the [M3 acceptance record](docs/M3_ACCEPTANCE.md).
+The current public release is **v0.5.0 (pre-alpha)** for Apple Silicon Macs. The Mac app is built from source. The Chrome extension is loaded in Developer mode. [v0.5.0 release notes](https://github.com/Two-Weeks-Team/memex-in-browser/releases/tag/v0.5.0)
 
-## Features
+## What can I do with Memex?
 
-- **Find pages again by meaning**, across all your Chrome profiles, in Korean and English.
-- **Write a wiki about you** from the pages you spent time on, with a source link on every sentence.
-- **Record your YouTube feed**: after a week, compare topics from feed impressions, recommendations you clicked, and videos you opened from search results. Memex stores the source category and video topic.
-- **Speak only with evidence**: "You read this page 5 days ago in your 'Work' profile, for 12 minutes." No praise, no tips, no small talk.
+- **Find a page you remember by topic.** Search saved pages in Korean or English. If you remember a chart or a photo, try image-description search. Open the original from the result.
+- **Build a personal reading wiki.** See reading topics and sources in a dashboard, generate a wiki with a source link on every sentence, and export it as Markdown.
+- **Compare what YouTube recommends with what you click.** Turn recording on per Chrome profile. After seven days of observations, compare topics across visible recommendations, recommendation clicks, and videos opened from search results.
+- **Use selected memories with an AI client.** Scope local MCP access for clients such as Claude Code and Codex, see what was retrieved in an exposure log, and revoke access when needed.
 
-Besides page text, it records clicks, which parts of a page were on screen and for how long, images you saw, and page features such as page type and price. Typed text, search results pages and search suggestions are excluded, along with mouse movement and screen recordings. The full list is in [what is recorded](docs/VISION.md#what-is-recorded).
-
-## How it is built
-
-- A **Chrome extension** draws the cat and captures pages.
-- A **Mac app** runs [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) for search and [Qwen3](https://huggingface.co/Qwen/Qwen3-0.6B) for the wiki with Swift MLX. The Rust core owns the database. Chrome uses the same Rust URL and capture rules compiled to WebAssembly. Captured pages, the FTS5 keyword index, and embeddings share one SQLCipher database. The core searches vectors in memory and accepts connections over a Unix socket.
-- The personal memory pipeline runs on the Mac. The optional MCP connection grants only selected records and tools. Transfers to external AIs require confirmation of the payload and destination.
-
-Requirements: an Apple Silicon Mac with 16 GB of memory or more, and Google Chrome.
-
-## Reading dashboard
-
-Save a reading from the side panel, then open the dashboard to see the topic, its sources and visits by date and profile. Select a topic to generate a wiki on this Mac. Local embedding and language models screen sources for health and finance before the wiki selects sentences. Each sentence quotes a saved source and links back to it. You can export the wiki as Markdown.
-
-Turn on YouTube recording in the dashboard for each Chrome profile you want to include. The dashboard can also delete that profile’s YouTube records. The YouTube comparison counts visible recommendations, clicks on those recommendations and video clicks from YouTube search results. It opens after seven days of observations. Memex stores the video ID, broad topic, source category, time and Chrome profile for each event. Recommendation clicks also carry the ID of the matching impression. Search terms stay out of these records.
+The small cat on the page can surface reminders grounded in your reading, such as when you last read a page. [Changelog](CHANGELOG.md) · [M3 acceptance results](docs/M3_ACCEPTANCE.md)
 
 ## Install from source
 
-Use an Apple Silicon Mac with at least 16 GB of memory, Google Chrome, Xcode with Swift 6.2 or later and the Metal Toolchain, and Rust installed through rustup.
-
-Run these commands from the macOS account that will use Memex. If Memex is already running, choose **종료** from its Mac menu bar before upgrading. Make a private, verified recovery copy of the installed app, its data folder, the native messaging host registration and the registered Chrome extension folder. Keep the existing Keychain item in place. Database migrations are forward-only, so an older app needs the pre-upgrade data copy.
+**Requirements.** An Apple Silicon Mac with at least 16 GB of memory, Google Chrome 116 or later, Xcode with Swift 6.2 or later, and Rust installed through rustup. Run setup from the macOS account you use with Memex. The commands download the toolchain, source, and pinned model files.
 
 ```sh
 xcodebuild -downloadComponent MetalToolchain
@@ -47,39 +31,53 @@ cd memex-in-browser
 scripts/install.sh
 ```
 
-The script builds and signs the Mac app, verifies and installs the pinned local models, registers Chrome’s native messaging host, and prints the extension folder. Your app is in `~/Applications/Memex in Browser.app`. Local signing works with an Apple Development identity or an ad hoc signature.
+1. Open **Memex in Browser** in your home Applications folder (`~/Applications`). The installer builds and signs the Mac app, verifies and installs the local models, registers the Chrome native messaging host, and prints the extension folder.
+2. In Chrome, go to `chrome://extensions`, enable **Developer mode**, select **Load unpacked**, and choose the `extension` folder printed by the installer. Repeat this step for each profile where you want Memex. The release ZIP contains the extension and WASM files and requires the Mac app and native host from the same release.
+3. Open a public article you want to remember and click Memex in the Chrome toolbar. When the side panel shows a connection, choose **이 페이지 저장** (Save this page).
+4. Use **기억 검색** (Search memories) for a word from the title. Open the result to check the original. After indexing, try **의미** (meaning) or **이미지 설명** (image description) in the search menu.
 
-1. In Chrome, open `chrome://extensions` and turn on Developer mode. Choose **Load unpacked** and select the `extension` folder printed by the installer.
-2. On a page you want to remember, click Memex in the toolbar. When the side panel says it is connected, select **이 페이지 저장**.
-3. Enter a keyword in **기억 검색** and select the result’s title to open the original. You can also use meaning and image-description search after indexing.
+### Updating an installed copy
 
-Save pages explicitly from the side panel. Repeat the extension step in each Chrome profile you use. If you move the extension folder, load it again from the new path. Its fixed key keeps the Chrome extension ID.
+Quit Memex with **종료** (Quit) in the menu bar. Make and verify a private recovery copy of the installed app, data folder, native messaging registration, and the extension folder Chrome currently uses. Keep the existing Keychain item. The database migrates forward, so reverting to an older app requires the pre-upgrade data copy. After installing the corresponding app and extension, reload the extension in each configured Chrome profile. Its fixed key keeps the extension ID if you load it from a new folder.
 
-## Data and network use
+## Frequently asked questions
 
-The local SQLCipher database stores eligible page URLs, titles, text, image thumbnails, reading times and visible regions, eligible clicks, page type, language and price. It also stores Chrome profile IDs and names, optional history URLs and titles, local search indexes and embeddings, grounded speech history, wiki excerpts and their sources, and opted-in YouTube event metadata. Reading topics and profile totals are computed from the saved observations. The database key is in the macOS Keychain.
+### How is Memex different from Chrome history?
 
-The app’s data folder also holds its settings, device ID, native host configuration and diagnostic relay log. Chrome keeps the profile name, hidden-site settings and optional recording choices in local extension storage. Typed values, YouTube search terms, excluded destinations and screenshots stay outside the capture records.
+Memex stores the readable content of eligible pages you explicitly save, then indexes it for full-text and semantic search. Its optional Chrome history import keeps eligible URLs and titles. Opening a result takes you back to the original web page. [What Memex records](docs/VISION.md#what-is-recorded)
 
-Source build and model setup fetch code and pinned model files. Capture, indexing and inference run on the Mac. M2a observed zero outbound connections or DNS calls in the exercised Python core paths while saving and indexing synthetic data, restarting, searching and deleting. The audit recorded two ephemeral IPv6 loopback binds. The measurement covered that workload and the Python audit hooks. [M2a acceptance and measurement scope](https://github.com/Two-Weeks-Team/memex-in-browser/pull/4)
+### Where does Memex store my data?
+
+Capture, indexing, and model inference run on your Mac. The app stores saved content and its search indexes in SQLCipher and keeps the encryption key in macOS Keychain. Chrome keeps profile settings, such as hidden sites and recording preferences, in local extension storage. Setup downloads code and model files. [What is recorded and excluded](docs/VISION.md#what-is-recorded)
+
+### Does Memex record everything I browse?
+
+Save pages with the side panel. YouTube recording and history import are optional. Eligible saved pages can include text, thumbnails, reading time, visible areas, clicks, and page metadata. Capture rules exclude typed values, private windows, and search results pages. YouTube records keep video IDs, topics, and source categories without keeping search terms. [Capture rules and exclusions](docs/VISION.md#what-is-recorded)
+
+### Can Claude Code or Codex read my memories?
+
+You can enable a local MCP connection and select which records and tools it can use. AI connections start disabled. Memex shows what was read in its exposure log and asks you to confirm the payload and destination for transfers to an external AI. [MCP access and revocation checks](docs/M3_ACCEPTANCE.md)
+
+### Can I install Memex from the Chrome Web Store?
+
+The public v0.5.0 installation uses an unpacked extension and a local macOS build. [Install from source](#install-from-source)
+
+## How Memex works
+
+The Chrome extension uses shared Rust capture and URL rules compiled to WebAssembly. The Rust core stores captured pages, the FTS5 keyword index, and embeddings in one SQLCipher database. It searches vectors in memory and communicates locally over a Unix socket. The Swift macOS app runs EmbeddingGemma 2 for search and Qwen3 for the reading wiki through MLX. [Roadmap and measured baselines](docs/ROADMAP.md) · [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) · [Qwen3](https://huggingface.co/Qwen/Qwen3-0.6B)
 
 ## Uninstall
 
-Remove the extension from each Chrome profile under `chrome://extensions`. Choose **종료** from the Mac menu bar app. Leave the app and its data folder in place, then run this from the source checkout:
+To permanently remove the app **and its local memories**, remove the extension from each Chrome profile and quit Memex through the menu bar. Leave the app and data folder in place, then run this from the source checkout. It purges the app, Memex data, the encryption key, and the native messaging registrations owned by that installation. Wiki files already exported as Markdown stay in the export folder.
 
 ```sh
 scripts/uninstall.sh --purge
 ```
 
-This removes the installed app, the Memex data folder, its Keychain item, and the native messaging registrations owned by that installation. Exported Markdown lives in the folder you chose when exporting.
+## Project and documentation
 
-## Documents
-
-- [Vision](docs/VISION.md): what it is, principles, what is recorded, what is out of scope
-- [Roadmap](docs/ROADMAP.md): stages, exit criteria and the measurements so far
-- [Versioning and release plan](docs/VERSIONING.md): versions, branches, pull requests, releases
-- [Changelog](CHANGELOG.md)
-
-## License
-
-[Apache License 2.0](LICENSE)
+- [Project vision and the plan for shared memory](docs/VISION.md#one-memory-for-the-memex-family)
+- [Roadmap and milestone verification](docs/ROADMAP.md)
+- [Versioning and release plan](docs/VERSIONING.md)
+- [Report an issue](https://github.com/Two-Weeks-Team/memex-in-browser/issues)
+- [Apache License 2.0](LICENSE)
